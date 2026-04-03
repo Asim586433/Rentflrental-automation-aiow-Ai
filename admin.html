@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard | RentFlow AI</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5rem; margin-bottom: 3rem; }
+        .stat-card { background: var(--bg-card); border: 1px solid var(--glass-border); padding: 1.5rem; border-radius: 16px; text-align: center; }
+        .stat-card h3 { font-size: 0.9rem; color: var(--text-muted); text-transform: uppercase; margin-bottom: 0.5rem; }
+        .stat-card p { font-size: 2rem; font-weight: 700; color: var(--secondary); }
+
+        .dashboard-card { background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: 20px; padding: 2rem; }
+        table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+        th { text-align: left; padding: 1rem; color: var(--text-muted); font-size: 0.85rem; border-bottom: 1px solid var(--glass-border); }
+        td { padding: 1.2rem 1rem; border-bottom: 1px solid var(--glass-border); font-size: 0.95rem; }
+        
+        .badge { padding: 0.3rem 0.8rem; border-radius: 100px; font-size: 0.8rem; font-weight: 600; }
+        .badge-pending { background: rgba(245, 158, 11, 0.2); color: #f59e0b; }
+        .badge-approved { background: rgba(16, 185, 129, 0.2); color: #10b981; }
+        .badge-published { background: rgba(99, 102, 241, 0.2); color: #6366f1; }
+
+        .btn-small { padding: 0.5rem 1rem; font-size: 0.85rem; margin: 0 0.2rem; }
+        .btn-outline { background: transparent; border: 1px solid var(--glass-border); color: white; }
+        .btn-outline:hover { background: var(--glass-border); }
+
+        /* Modal */
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(5px); z-index: 2000; align-items: center; justify-content: center; }
+        .modal-content { background: var(--bg-dark); border: 1px solid var(--glass-border); padding: 3rem; border-radius: 24px; max-width: 600px; width: 90%; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <a href="index.html" class="logo">RentFlow.Dashboard</a>
+            <nav>
+                <a href="index.html">Add New Listing</a>
+                <a href="#" class="btn btn-outline btn-small" id="clearData">Reset Demo</a>
+            </nav>
+        </header>
+
+        <section class="stats-grid">
+            <div class="stat-card"><h3>Total Listings</h3><p id="statTotal">0</p></div>
+            <div class="stat-card"><h3>Pending AI</h3><p id="statPending">0</p></div>
+            <div class="stat-card"><h3>Live Zillow</h3><p id="statLive">0</p></div>
+            <div class="stat-card"><h3>Total Leads</h3><p id="statLeads">0</p></div>
+        </section>
+
+        <main class="dashboard-card">
+            <h2 style="margin-bottom: 2rem;">Active Property Submissions</h2>
+            <div style="overflow-x: auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Property Address</th>
+                            <th>Owner</th>
+                            <th>Rent</th>
+                            <th>Status</th>
+                            <th>Leads</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="listingTableBody">
+                        <!-- Listings injected here -->
+                    </tbody>
+                </table>
+            </div>
+        </main>
+
+        <!-- AI Preview Modal -->
+        <div id="aiModal" class="modal">
+            <div class="modal-content">
+                <h2 style="margin-bottom: 1rem;">AI-Generated Listing Preview</h2>
+                <p id="modalAIDescription" style="line-height: 1.8; color: var(--text-muted); margin-bottom: 2rem;"></p>
+                <div style="display: flex; gap: 1rem;">
+                    <button class="btn" style="flex: 1;" id="approveFromModal">Approve & Publish</button>
+                    <button class="btn btn-outline" style="flex: 1;" onclick="closeModal()">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const listings = JSON.parse(localStorage.getItem('listings') || '[]');
+        const tableBody = document.getElementById('listingTableBody');
+        let currentEditingId = null;
+
+        function refreshDashboard() {
+            tableBody.innerHTML = '';
+            
+            // Update Stats
+            document.getElementById('statTotal').textContent = listings.length;
+            document.getElementById('statPending').textContent = listings.filter(l => l.status === 'Pending').length;
+            document.getElementById('statLive').textContent = listings.filter(l => l.status === 'Published').length;
+            document.getElementById('statLeads').textContent = listings.reduce((acc, curr) => acc + curr.leadCount, 0);
+
+            listings.forEach(listing => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>
+                        <div style="font-weight: 600;">${listing.address}</div>
+                        <div style="font-size: 0.8rem; color: var(--text-muted);">${listing.type} • ${listing.sqft} sqft</div>
+                    </td>
+                    <td>${listing.ownerName}</td>
+                    <td>$${listing.rent}</td>
+                    <td><span class="badge badge-${listing.status.toLowerCase()}">${listing.status}</span></td>
+                    <td>${listing.leadCount}</td>
+                    <td>
+                        <button class="btn btn-small btn-outline" onclick="previewAI(${listing.id})">Review AI</button>
+                        ${listing.status !== 'Published' ? `<button class="btn btn-small" onclick="approveListing(${listing.id})">Publish</button>` : ''}
+                        <button class="btn btn-small btn-outline" style="color: var(--accent);" onclick="deleteListing(${listing.id})">Delete</button>
+                    </td>
+                `;
+                tableBody.appendChild(tr);
+            });
+        }
+
+        function previewAI(id) {
+            const listing = listings.find(l => l.id === id);
+            currentEditingId = id;
+            document.getElementById('modalAIDescription').textContent = listing.aiDescription;
+            document.getElementById('aiModal').style.display = 'flex';
+        }
+
+        function closeModal() {
+            document.getElementById('aiModal').style.display = 'none';
+        }
+
+        function approveListing(id) {
+            const index = listings.findIndex(l => l.id === id);
+            if (index !== -1) {
+                listings[index].status = 'Published';
+                localStorage.setItem('listings', JSON.stringify(listings));
+                refreshDashboard();
+                closeModal();
+                alert('Success! Listing syndicated to Zillow Simulator.');
+            }
+        }
+
+        function deleteListing(id) {
+            if (confirm('Delete this listing?')) {
+                const index = listings.findIndex(l => l.id === id);
+                listings.splice(index, 1);
+                localStorage.setItem('listings', JSON.stringify(listings));
+                refreshDashboard();
+            }
+        }
+
+        document.getElementById('approveFromModal').addEventListener('click', () => {
+            approveListing(currentEditingId);
+        });
+
+        document.getElementById('clearData').addEventListener('click', () => {
+            if (confirm('Reset all demo data?')) {
+                localStorage.removeItem('listings');
+                window.location.reload();
+            }
+        });
+
+        // Initialize with dummy data if empty
+        if (listings.length === 0) {
+            const dummy = [
+                { id: 1, address: '123 Magnolia Dr, Dallas, TX', rent: '2400', status: 'Published', ownerName: 'John Smith', type: 'SFH', sqft: 1850, leadCount: 5, aiDescription: "Premium 3BR home with modern finishes...", dateSubmitted: '04/01/2026' },
+                { id: 2, address: '456 Oak Ln, Austin, TX', rent: '3200', status: 'Pending', ownerName: 'Sarah J.', type: 'SFH', sqft: 2400, leadCount: 0, aiDescription: "Stunning open-plan living in a prime Austin location.", dateSubmitted: '04/02/2026' }
+            ];
+            localStorage.setItem('listings', JSON.stringify(dummy));
+            listings.push(...dummy);
+        }
+
+        refreshDashboard();
+    </script>
+</body>
+</html>
