@@ -3,6 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script>
+        // Auth Guard: Redirect if not logged in
+        if (sessionStorage.getItem('isAdminLoggedIn') !== 'true') {
+            window.location.href = 'login.html';
+        }
+    </script>
     <title>Admin Dashboard | RentFlow AI</title>
     <link rel="stylesheet" href="style.css">
     <style>
@@ -34,9 +40,10 @@
     <div class="container">
         <header>
             <a href="index.html" class="logo">RentFlow.Dashboard</a>
-            <nav>
+            <nav id="adminNav">
                 <a href="index.html">Add New Listing</a>
                 <a href="#" class="btn btn-outline btn-small" id="clearData">Reset Demo</a>
+                <a href="#" class="btn btn-small" id="logoutBtn" style="background: var(--accent);">Logout</a>
             </nav>
         </header>
 
@@ -156,6 +163,11 @@
                 localStorage.removeItem('listings');
                 window.location.reload();
             }
+        });
+
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            sessionStorage.removeItem('isAdminLoggedIn');
+            window.location.href = 'login.html';
         });
 
         // Initialize with dummy data if empty
